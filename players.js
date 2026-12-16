@@ -1,64 +1,91 @@
-import { loadData } from './firebase.js';
+import { loadData, prefetchData } from './firebase.js';
 
 const rawTeamParam = (window.location.href.split('?')[1] || '').split('&')[0].split('#')[0];
 let teamType = (rawTeamParam == 'A' || rawTeamParam == 'U18' || rawTeamParam == 'U15') ? rawTeamParam : 'A';
+
+const bundleCache = {};
+const bundlePromises = {};
+
+function ensureTeamBundle(t) {
+    if (bundleCache[t] !== undefined) return Promise.resolve(bundleCache[t]);
+    if (!bundlePromises[t]) {
+        bundlePromises[t] = Promise.all([
+            loadData(`data${t}`),
+            loadData(`player${t}`),
+        ]).then(([data, player]) => {
+            bundleCache[t] = { data: data || {}, player: player || {} };
+            return bundleCache[t];
+        }).catch((err) => {
+            delete bundlePromises[t];
+            throw err;
+        });
+    }
+    return bundlePromises[t];
+}
 
 beforeLoading();
 
 async function initPage() {
     try {
         /*
-            dataA: A팀 전체 데이터
-            dataU18: U-18 전체 데이터
-            dataU15: U-15 전체 데이터
-
-            playerA: A팀 선수 데이터
-            playerU18: U18 선수 데이터
-            playerU15: U15 선수 데이터
-
+            dataA/U18/U15: 팀별 경기 데이터 (지연 로드)
+            playerA/U18/U15: 팀별 선수 데이터 (지연 로드)
             playerNum: 선수 등번호
         */
 
-        const [dataA, dataU18, dataU15, playerA, playerU18, playerU15, playerNum] = await Promise.all([
-            loadData('dataA'),
-            loadData('dataU18'),
-            loadData('dataU15'),
-            loadData('playerA'),
-            loadData('playerU18'),
-            loadData('playerU15'),
+        const [initialBundle, playerNum] = await Promise.all([
+            ensureTeamBundle(teamType),
             loadData('playerNum'),
         ]);
 
-        render(dataA, dataU18, dataU15, playerA, playerU18, playerU15, playerNum);
+        render(initialBundle, playerNum || {});
     } catch (error) {
         console.error('데이터 불러오기 실패', error);
         window.showLoadError?.('데이터를 불러오지 못했습니다.');
     }
 
     afterLoading();
+
+    const remainingTeams = ['A', 'U18', 'U15'].filter(t => t !== teamType);
+    prefetchData(remainingTeams.flatMap(t => [`data${t}`, `player${t}`]));
 }
 
 initPage();
 
-function render(dataA, dataU18, dataU15, playerA, playerU18, playerU15, playerNum) {
+function render(initialBundle, playerNum) {
+    let reqToken = 0;
+
+    const switchTeam = async (targetTeam) => {
+        const myToken = ++reqToken;
+        try {
+            const bundle = await ensureTeamBundle(targetTeam);
+            if (myToken !== reqToken) return;
+            if (targetTeam === 'A') teamA(bundle.data, bundle.player, playerNum);
+            else if (targetTeam === 'U18') teamU18(bundle.data, bundle.player, playerNum);
+            else teamU15(bundle.data, bundle.player, playerNum);
+        } catch (error) {
+            console.error(`${targetTeam} 선수단 불러오기 실패`, error);
+        }
+    };
+
     // 버튼 역할 지정
-    $('.playerButton > button:nth-of-type(1)').click(() => teamA(dataA, playerA, playerNum));
-    $('.playerButton > button:nth-of-type(2)').click(() => teamU18(dataU18, playerU18, playerNum));
-    $('.playerButton > button:nth-of-type(3)').click(() => teamU15(dataU15, playerU15, playerNum));
+    $('.playerButton > button:nth-of-type(1)').click(() => switchTeam('A'));
+    $('.playerButton > button:nth-of-type(2)').click(() => switchTeam('U18'));
+    $('.playerButton > button:nth-of-type(3)').click(() => switchTeam('U15'));
     
     // 기본 함수 실행
-    switch(teamType) {
+    switch (teamType) {
         case 'A':
-            teamA(dataA, playerA, playerNum);
+            teamA(initialBundle.data, initialBundle.player, playerNum);
             break;
         case 'U18':
-            teamU18(dataU18, playerU18, playerNum);
+            teamU18(initialBundle.data, initialBundle.player, playerNum);
             break;
         case 'U15':
-            teamU15(dataU15, playerU15, playerNum);
+            teamU15(initialBundle.data, initialBundle.player, playerNum);
             break;
         default:
-            teamA(dataA, playerA, playerNum);
+            teamA(initialBundle.data, initialBundle.player, playerNum);
     }
 }
 

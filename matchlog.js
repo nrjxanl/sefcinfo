@@ -1,4 +1,5 @@
-import { db, auth, loadData } from './firebase.js';
+import { loadData } from './firebase.js';
+import { db, auth, loadAuthData } from './firebase-sdk.js';
 import { onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 import { ref, set, remove } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
 
@@ -41,7 +42,7 @@ async function initPage() {
             try {
                 const [dataA, matchlog] = await Promise.all([
                     loadData('dataA'),
-                    loadData(`matchlog/${user.uid}`) 
+                    loadAuthData(`matchlog/${user.uid}`) 
                 ]);
 
                 render(dataA || {}, matchlog || {}, user.uid); 

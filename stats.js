@@ -1,57 +1,68 @@
-import { loadData } from './firebase.js';
+import { loadData, prefetchData } from './firebase.js';
 
 const rawTeamParam = (window.location.href.split('?')[2] || '').split('&')[0].split('#')[0];
 let teamType = (rawTeamParam == 'A' || rawTeamParam == 'U18' || rawTeamParam == 'U15') ? rawTeamParam : 'A';
 let currSortIdx = 3;
+
+const dataCache = {};
+const dataPromises = {};
+
+function ensureMatchData(t) {
+    if (dataCache[t] !== undefined) return Promise.resolve(dataCache[t]);
+    if (!dataPromises[t]) {
+        dataPromises[t] = loadData(`data${t}`)
+            .then((res) => {
+                dataCache[t] = res || {};
+                return dataCache[t];
+            })
+            .catch((err) => {
+                delete dataPromises[t];
+                throw err;
+            });
+    }
+    return dataPromises[t];
+}
 
 beforeLoading();
 
 async function initPage() {
     try {
         /*
-            dataA: A팀 전체 데이터
-            dataU18: U-18 전체 데이터
-            dataU15: U-15 전체 데이터
-
-            playerA: A팀 선수 데이터
-            playerU18: U18 선수 데이터
-            playerU15: U15 선수 데이터
-
+            dataA/U18/U15: 팀별 경기 데이터 (지연 로드)
+            playerA/U18/U15: 선수 데이터
             playerNum: 선수 등번호
         */
 
-        const [dataA, dataU18, dataU15, playerA, playerU18, playerU15, playerNum] = await Promise.all([
-            loadData('dataA'),
-            loadData('dataU18'),
-            loadData('dataU15'),
+        const [initialData, playerA, playerU18, playerU15, playerNum] = await Promise.all([
+            ensureMatchData(teamType),
             loadData('playerA'),
             loadData('playerU18'),
             loadData('playerU15'),
             loadData('playerNum'),
         ]);
 
-        render(dataA, dataU18, dataU15, playerA, playerU18, playerU15, playerNum);
+        render(initialData, playerA, playerU18, playerU15, playerNum);
     } catch (error) {
         console.error('데이터 불러오기 실패', error);
         window.showLoadError?.('데이터를 불러오지 못했습니다.');
     }
 
     afterLoading();
+
+    const remainingTeams = ['A', 'U18', 'U15'].filter(t => t !== teamType);
+    prefetchData(remainingTeams.map(t => `data${t}`));
 }
 
 initPage();
 
-function render(dataA, dataU18, dataU15, playerA, playerU18, playerU15, playerNum) {
+function render(initialData, playerA, playerU18, playerU15, playerNum) {
     let year;
+    let reqToken = 0;
     const currYear = new Date().getFullYear();
     const allPlayers = { ...(playerU15 || {}), ...(playerU18 || {}), ...(playerA || {}) };
 
     // 현재 팀 데이터 가져오기
-    const getCurrentData = () => {
-        if (teamType == 'A') return dataA;
-        if (teamType == 'U18') return dataU18;
-        if (teamType == 'U15') return dataU15;
-    };
+    const getCurrentData = () => dataCache[teamType] || {};
 
     const getCurrentPlayer = () => {
         if (teamType == 'A') return { ...allPlayers, ...(playerA || {}) };
@@ -59,10 +70,23 @@ function render(dataA, dataU18, dataU15, playerA, playerU18, playerU15, playerNu
         if (teamType == 'U15') return { ...allPlayers, ...(playerU15 || {}) };
     };
 
+    const switchTeam = async (targetTeam) => {
+        const myToken = ++reqToken;
+        try {
+            const matchData = await ensureMatchData(targetTeam);
+            if (myToken !== reqToken) return;
+            if (targetTeam === 'A') teamA(matchData, year, getCurrentPlayerFor('A'), playerNum);
+            else if (targetTeam === 'U18') teamU18(matchData, year, getCurrentPlayerFor('U18'), playerNum);
+            else teamU15(matchData, year, getCurrentPlayerFor('U15'), playerNum);
+        } catch (error) {
+            console.error(`data${targetTeam} 불러오기 실패`, error);
+        }
+    };
+
     // 버튼 역할 지정
-    $('.statsButton > button:nth-of-type(1)').click(() => teamA(dataA, year, getCurrentPlayerFor('A'), playerNum));
-    $('.statsButton > button:nth-of-type(2)').click(() => teamU18(dataU18, year, getCurrentPlayerFor('U18'), playerNum));
-    $('.statsButton > button:nth-of-type(3)').click(() => teamU15(dataU15, year, getCurrentPlayerFor('U15'), playerNum));
+    $('.statsButton > button:nth-of-type(1)').click(() => switchTeam('A'));
+    $('.statsButton > button:nth-of-type(2)').click(() => switchTeam('U18'));
+    $('.statsButton > button:nth-of-type(3)').click(() => switchTeam('U15'));
 
     function getCurrentPlayerFor(t) {
         if (t == 'A') return { ...allPlayers, ...(playerA || {}) };
@@ -96,13 +120,13 @@ function render(dataA, dataU18, dataU15, playerA, playerU18, playerU15, playerNu
     // 기본 함수 실행
     switch (teamType) {
         case 'A':
-            teamA(dataA, year, getCurrentPlayerFor('A'), playerNum);
+            teamA(initialData, year, getCurrentPlayerFor('A'), playerNum);
             break;
         case 'U18':
-            teamU18(dataU18, year, getCurrentPlayerFor('U18'), playerNum);
+            teamU18(initialData, year, getCurrentPlayerFor('U18'), playerNum);
             break;
         case 'U15':
-            teamU15(dataU15, year, getCurrentPlayerFor('U15'), playerNum);
+            teamU15(initialData, year, getCurrentPlayerFor('U15'), playerNum);
             break;
         default: ;
     }

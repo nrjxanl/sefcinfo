@@ -1,7 +1,26 @@
-import { loadData } from './firebase.js';
+import { loadData, prefetchData } from './firebase.js';
 
 const rawTeamParam = (window.location.href.split('?')[2] || '').split('&')[0].split('#')[0];
 let teamType = (rawTeamParam == 'A' || rawTeamParam == 'U18' || rawTeamParam == 'U15') ? rawTeamParam : 'A';
+
+const dataCache = {};
+const dataPromises = {};
+
+function ensureTeamData(t) {
+    if (dataCache[t] !== undefined) return Promise.resolve(dataCache[t]);
+    if (!dataPromises[t]) {
+        dataPromises[t] = loadData(`data${t}`)
+            .then((res) => {
+                dataCache[t] = res || {};
+                return dataCache[t];
+            })
+            .catch((err) => {
+                delete dataPromises[t];
+                throw err;
+            });
+    }
+    return dataPromises[t];
+}
 
 beforeLoading();
 
@@ -12,40 +31,47 @@ async function initPage() {
             dataU18: U-18 전체 데이터
             dataU15: U-15 전체 데이터
         */
-
-        const [dataA, dataU18, dataU15] = await Promise.all([
-            loadData('dataA'),
-            loadData('dataU18'),
-            loadData('dataU15'),
-        ]);
-
-        render(dataA, dataU18, dataU15);
+        const initialData = await ensureTeamData(teamType);
+        render(initialData);
     } catch (error) {
         console.error('데이터 불러오기 실패', error);
         window.showLoadError?.('데이터를 불러오지 못했습니다.');
     }
 
     afterLoading();
+
+    const remainingTeams = ['A', 'U18', 'U15'].filter(t => t !== teamType);
+    prefetchData(remainingTeams.map(t => `data${t}`));
 }
 
 initPage();
 
-function render(dataA, dataU18, dataU15) {
+function render(initialData) {
     let year, month;
+    let reqToken = 0;
     const currYear = new Date().getFullYear();
     const currMonth = ("0" + (new Date().getMonth() + 1)).slice(-2);
 
     // 현재 팀 데이터 가져오기
-    const getCurrentData = () => {
-        if (teamType == 'A') return dataA;
-        if (teamType == 'U18') return dataU18;
-        if (teamType == 'U15') return dataU15;
+    const getCurrentData = () => dataCache[teamType] || {};
+
+    const switchTeam = async (targetTeam) => {
+        const myToken = ++reqToken;
+        try {
+            const teamData = await ensureTeamData(targetTeam);
+            if (myToken !== reqToken) return;
+            if (targetTeam === 'A') teamA(teamData, year, month);
+            else if (targetTeam === 'U18') teamU18(teamData, year, month);
+            else teamU15(teamData, year, month);
+        } catch (error) {
+            console.error(`data${targetTeam} 불러오기 실패`, error);
+        }
     };
 
     // 버튼 역할 지정
-    $('.fixturesButton > button:nth-of-type(1)').click(() => teamA(dataA, year, month));
-    $('.fixturesButton > button:nth-of-type(2)').click(() => teamU18(dataU18, year, month));
-    $('.fixturesButton > button:nth-of-type(3)').click(() => teamU15(dataU15, year, month));
+    $('.fixturesButton > button:nth-of-type(1)').click(() => switchTeam('A'));
+    $('.fixturesButton > button:nth-of-type(2)').click(() => switchTeam('U18'));
+    $('.fixturesButton > button:nth-of-type(3)').click(() => switchTeam('U15'));
 
     // 연월 선언
     try {
@@ -79,13 +105,13 @@ function render(dataA, dataU18, dataU15) {
     // 기본 함수 실행
     switch (teamType) {
         case 'A':
-            teamA(dataA, year, month);
+            teamA(initialData, year, month);
             break;
         case 'U18':
-            teamU18(dataU18, year, month);
+            teamU18(initialData, year, month);
             break;
         case 'U15':
-            teamU15(dataU15, year, month);
+            teamU15(initialData, year, month);
             break;
         default: ;
     }

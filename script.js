@@ -179,6 +179,28 @@ function beforeLoading() {
         window.location = "/wallpaper";
     });
 
+    // 메뉴 호버/터치 시 1회성 데이터 프리페치
+    const menuPrefetchMap = {
+        1: ['dataA', `standings/${new Date().getFullYear()}/A`],
+        2: ['dataA'],
+        3: ['dataA', 'playerA', 'playerNum'],
+        4: ['dataA', 'playerA', 'playerU18', 'playerU15', 'playerNum'],
+        5: ['standings'],
+        6: ['chants'],
+        7: [],
+        8: ['dataA']
+    };
+    const prefetchedMenus = new Set();
+    for (let menuIdx = 1; menuIdx <= 8; menuIdx++) {
+        const paths = menuPrefetchMap[menuIdx];
+        if (!paths || paths.length === 0) continue;
+        $(`#menu > div:nth-of-type(${menuIdx})`).on('mouseenter touchstart', function () {
+            if (prefetchedMenus.has(menuIdx)) return;
+            prefetchedMenus.add(menuIdx);
+            window.__sefcPrefetch?.(paths);
+        });
+    }
+
     // 배너 클릭 시 페이지 이동
     $(".bannerMenu:nth-of-type(1), .bannerFixtures").click(function () {
         window.open("https://linktr.ee/sefcnuevo", "_blank", "noopener,noreferrer");
@@ -192,20 +214,16 @@ function beforeLoading() {
 }
 
 function afterLoading() {
-    // 스켈레톤 애니메이션
+    // 스켈레톤 즉시 전환
     if ($(window).width() < 768) {
-        setTimeout(function () {
-            $('#skeletonMobile').css('display', 'none');
-            $('#actualContents').css('display', 'block');
-        }, 300);
+        $('#skeletonMobile').css('display', 'none');
+        $('#actualContents').css('display', 'block');
     } else {
-        setTimeout(function () {
-            $('#skeletonPC').css('display', 'none');
-            if ($('#standingsA').length || $('#chantsName').length) {
-                $('#actualContents').css('flex-direction', 'column');
-            }
-            $('#actualContents').css('display', 'flex');
-        }, 300);
+        $('#skeletonPC').css('display', 'none');
+        if ($('#standingsA').length || $('#chantsName').length) {
+            $('#actualContents').css('flex-direction', 'column');
+        }
+        $('#actualContents').css('display', 'flex');
     }
 
     // 트래킹 쿼리스트링 제거 (fbclid, utm_*)

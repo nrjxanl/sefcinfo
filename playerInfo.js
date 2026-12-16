@@ -3,11 +3,19 @@ import { loadData } from './firebase.js';
 beforeLoading();
 
 async function initPage() {
+    let afterLoaded = false;
+    const finishLoading = () => {
+        if (!afterLoaded) {
+            afterLoaded = true;
+            afterLoading();
+        }
+    };
+
     try {
         /*
             dataA: A팀 전체 데이터
-            dataU18: U-18 전체 데이터
-            dataU15: U-15 전체 데이터
+            dataU18: U-18 전체 데이터 (백그라운드 병렬 로드)
+            dataU15: U-15 전체 데이터 (백그라운드 병렬 로드)
 
             playerA: A팀 선수 데이터
             playerU18: U18 선수 데이터
@@ -15,54 +23,91 @@ async function initPage() {
 
             playerNum: 선수 등번호
         */
+        const dataU18Promise = loadData('dataU18').catch((err) => {
+            console.error('dataU18 불러오기 실패', err);
+            return {};
+        });
+        const dataU15Promise = loadData('dataU15').catch((err) => {
+            console.error('dataU15 불러오기 실패', err);
+            return {};
+        });
 
-        const [dataA, dataU18, dataU15, playerA, playerU18, playerU15, playerNum] = await Promise.all([
-            loadData('dataA'),
-            loadData('dataU18'),
-            loadData('dataU15'),
+        const [playerA, playerU18, playerU15, playerNum, dataA] = await Promise.all([
             loadData('playerA'),
             loadData('playerU18'),
             loadData('playerU15'),
             loadData('playerNum'),
+            loadData('dataA'),
         ]);
 
-        render(dataA, dataU18, dataU15, playerA, playerU18, playerU15, playerNum);
+        await render(
+            dataA || {},
+            dataU18Promise,
+            dataU15Promise,
+            playerA || {},
+            playerU18 || {},
+            playerU15 || {},
+            playerNum || {},
+            finishLoading
+        );
     } catch (error) {
         console.error('데이터 불러오기 실패', error);
         window.showLoadError?.('데이터를 불러오지 못했습니다.');
     }
 
-    afterLoading();
+    finishLoading();
 }
 
 initPage();
 
-function render(dataA, dataU18, dataU15, playerA, playerU18, playerU15, playerNum) {
-    const rawId = (window.location.href.split('?')[1] || '').split('&')[0].split('#')[0];
-    const id = rawId.trim();
-    const teamType = ['A', 'U18', 'U15'];
+function updateLayoutAndBindings() {
+    // 경기 누르면 경기 정보 페이지로 이동
+    $('[id^=playedMatch] > div > div').off('click').on('click', function() {
+        let matchId = $(this).attr('class');
 
-    // 선수 정보 순차 탐색 (무한 루프 방지)
-    const playerPools = {
-        A: playerA || {},
-        U18: playerU18 || {},
-        U15: playerU15 || {}
-    };
+        localStorage.setItem(matchId, 'matchLineup');
+        window.location.href = `./match?${matchId}`;
+    });
 
-    let player = null;
-    for (const t of teamType) {
-        if (id && playerPools[t][id]) {
-            player = playerPools[t];
-            break;
+    // PC 버전 margin 수정
+    if ($(window).width() >= 768) {
+        $('#playedSEFCU18, #playedSEFCU15').css('margin-left', '');
+        if ($('#playedSEFC').css('display') !== 'none') {
+            $('#playedSEFCU18, #playedSEFCU15').css('margin-left', '0');
+        } else if ($('#playedSEFCU18').css('display') !== 'none') {
+            $('#playedSEFCU15').css('margin-left', '0');
         }
     }
 
-    if (!player) {
-        window.showLoadError?.('선수 정보를 찾을 수 없습니다.');
-        return;
+    // 유스 기록 있을 경우 '통산 기록' 텍스트 변경
+    if ($('#playedSEFCU18').css('display') != 'none' || $('#playedSEFCU15').css('display') != 'none') {
+        $('#playedSEFC > p:nth-of-type(1)').text('A팀 통산 기록');
     }
 
-    playerInfo(id, player, playerNum || {});
+    // 모두 보기 버튼 기능
+    $('[id^=playedSEFC] > p:nth-of-type(2)').off('click').on('click', function() {
+        let tType = this.parentNode.id.replace('playedSEFC', '');
+        
+        $('#playedMatchBG').css('display', 'block').animate({ opacity: '1' }, 300);
+        $(`#playedMatch${tType}`).animate({ bottom: '0' }, 300);
+
+        $('body').css({ 'overflow': 'hidden' });
+    });
+
+    $('#playedMatchBG').off('click').on('click', function () {
+        $('#playedMatchBG').animate({ opacity: '0' }, 300, function () {
+            $('#playedMatchBG').css('display', 'none');
+        });
+
+        $('[id^=playedMatch]').animate({ bottom: '-100vh' }, 300);
+
+        $('body').css({ 'overflow': '' });
+    });
+}
+
+async function render(dataA, dataU18Promise, dataU15Promise, playerA, playerU18, playerU15, playerNum, finishLoading) {
+    const rawId = (window.location.href.split('?')[1] || '').split('&')[0].split('#')[0];
+    const id = rawId.trim();
 
     // 선수 스탯 찾아서 저장
     let playerData = {
@@ -77,64 +122,37 @@ function render(dataA, dataU18, dataU15, playerA, playerU18, playerU15, playerNu
         }
     };
 
-    for (let i = 0; i < 3; i++) {
-        let type = teamType[i];
+    // 1단계: A팀 선수인 경우 프로필 + A팀 기록을 먼저 즉시 표시
+    if (id && playerA[id]) {
+        playerInfo(id, playerA, playerNum);
+        loadStat(id, dataA, playerData, 'A');
+        $('#playedSEFCU18, #playedSEFCU15').css('display', 'none');
+        updateLayoutAndBindings();
+        finishLoading();
 
-        switch (type) {
-            case 'A':
-                loadStat(id, dataA || {}, playerData, type);
-                break;
-            case 'U18':
-                loadStat(id, dataU18 || {}, playerData, type);
-                break;
-            case 'U15':
-                loadStat(id, dataU15 || {}, playerData, type);
-                break;
-            default: ;
+        // 2단계: 백그라운드 유스 경기 데이터 완료 시 유스 승격 기록 추가 반영
+        const [dataU18, dataU15] = await Promise.all([dataU18Promise, dataU15Promise]);
+        loadStat(id, dataU18 || {}, playerData, 'U18');
+        loadStat(id, dataU15 || {}, playerData, 'U15');
+        if (playerData['U18']['total'][0] > 0 || playerData['U15']['total'][0] > 0) {
+            updateLayoutAndBindings();
         }
+        return;
     }
 
-    // 경기 누르면 경기 정보 페이지로 이동
-    $('[id^=playedMatch] > div > div').click(function() {
-        let matchId = $(this).attr('class');
-
-        localStorage.setItem(matchId, 'matchLineup');
-        window.location.href = `./match?${matchId}`;
-    });
-
-    // PC 버전 margin 수정
-    if ($(window).width() >= 768) {
-        if ($('#playedSEFC').css('display') !== 'none') {
-            $('#playedSEFCU18, #playedSEFCU15').css('margin-left', '0');
-        } else if ($('#playedSEFCU18').css('display') !== 'none') {
-            $('#playedSEFCU15').css('margin-left', '0');
-        }
+    // 유스 전용 선수: playerU18 / playerU15 확인 후 유스 경기 데이터 대기
+    const youthPool = (id && playerU18[id]) ? playerU18 : ((id && playerU15[id]) ? playerU15 : null);
+    if (!youthPool) {
+        window.showLoadError?.('선수 정보를 찾을 수 없습니다.');
+        return;
     }
 
-    // 유스 기록 있을 경우 '통산 기록' 텍스트 변경
-    if ($('#playedSEFCU18').css('display') != 'none' || $('#playedSEFCU15').css('display') != 'none') {
-        $('#playedSEFC > p:nth-of-type(1)').text('A팀 통산 기록');
-    }
-
-    // 모두 보기 버튼 기능
-    $('[id^=playedSEFC] > p:nth-of-type(2)').click(function() {
-        let tType = this.parentNode.id.replace('playedSEFC', '');
-        
-        $('#playedMatchBG').css('display', 'block').animate({ opacity: '1' }, 300);
-        $(`#playedMatch${tType}`).animate({ bottom: '0' }, 300);
-
-        $('body').css({ 'overflow': 'hidden' });
-    });
-
-    $('#playedMatchBG').click(function () {
-        $('#playedMatchBG').animate({ opacity: '0' }, 300, function () {
-            $('#playedMatchBG').css('display', 'none');
-        });
-
-        $('[id^=playedMatch]').animate({ bottom: '-100vh' }, 300);
-
-        $('body').css({ 'overflow': '' });
-    });
+    const [dataU18, dataU15] = await Promise.all([dataU18Promise, dataU15Promise]);
+    playerInfo(id, youthPool, playerNum);
+    loadStat(id, dataA, playerData, 'A');
+    loadStat(id, dataU18 || {}, playerData, 'U18');
+    loadStat(id, dataU15 || {}, playerData, 'U15');
+    updateLayoutAndBindings();
 }
 
 function playerInfo(id, player, playerNum) {
@@ -314,6 +332,7 @@ function loadStat(id, data, playerData, teamType) {
 
     // 통산 기록 표시
     if (playerData[teamType]['total'][0] == 0) $(`#playedSEFC${teamType.replace('A', '')}`).css('display', 'none');
+    else $(`#playedSEFC${teamType.replace('A', '')}`).css('display', '');
 
     if (teamType == 'A') {
         $(`#playedSEFC > div > div:nth-of-type(1) > p:nth-of-type(2)`).text(playerData['A']['total'][0]);

@@ -7,10 +7,19 @@ async function initPage() {
         /*
             seats: 직관 정보
         */
-
-        const seats = await loadData(`seats`);
-
-        render(seats || {});
+        if ($('#selectStadium').length > 0 && !$('#stadiumSvg').length && !$('#addFnb').length) {
+            render({});
+        } else if ($('#stadiumSvg').length > 0) {
+            const stadium = window.location.pathname.split('/').pop().replace('.html', '');
+            const stadiumData = stadium ? await loadData(`seats/${stadium}`) : {};
+            render(stadium ? { [stadium]: stadiumData || {} } : {});
+        } else if ($('#addFnb').length > 0) {
+            const stadium = window.location.pathname.split('/').pop().replace('.html', '');
+            const fnbData = stadium ? await loadData(`seats/${stadium}/fnb`) : {};
+            render(stadium ? { [stadium]: { fnb: fnbData || {} } } : {});
+        } else {
+            render({});
+        }
     } catch (error) {
         console.error('데이터 불러오기 실패', error);
         window.showLoadError?.('데이터를 불러오지 못했습니다.');

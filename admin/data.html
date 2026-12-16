@@ -4,6 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://sefcinfo-default-rtdb.asia-southeast1.firebasedatabase.app" crossorigin>
     <title>SEFCiNFO Data Manager</title>
     <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.4.1/jquery.min.js"></script>
     <link rel="icon" type="image/x-icon" href="../files/favicon.png">
@@ -1221,7 +1222,7 @@ span.helper-text {
     </div>
     
 <script type="module">
-        import { db, auth } from '../firebase.js';
+        import { db, auth, touchMeta } from '../firebase-sdk.js';
         import { ref, set, update, get, child, remove } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
         import { signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 
@@ -1732,6 +1733,7 @@ span.helper-text {
             try {
                 await set(ref(db, `data${team}/${id}`), matchData);
                 delete matchDataCache[`data${team}`];
+                await touchMeta(`data${team}`);
                 alert(`저장 완료: ${id}`);
             } catch (e) { console.error(e); alert("경기 저장 실패: " + (e.message || e)); }
         });
@@ -1746,6 +1748,7 @@ span.helper-text {
                 try {
                     await remove(ref(db, `data${team}/${id}`));
                     delete matchDataCache[`data${team}`];
+                    await touchMeta(`data${team}`);
                     alert('삭제 완료');
                     document.getElementById('m_date').value = '';
                 } catch(e) { console.error(e); alert('경기 삭제 실패: ' + (e.message || e)); }
@@ -1788,6 +1791,7 @@ span.helper-text {
                 if(existingIdx > -1) allPlayersList[existingIdx].name = data.name;
                 else allPlayersList.push({name: data.name, id: id});
                 rebuildNameToIdMap();
+                await touchMeta(`player${team}`);
                 alert('저장 완료');
             } catch(e) { console.error(e); alert('선수 저장 실패: ' + (e.message || e)); }
         });
@@ -1802,6 +1806,7 @@ span.helper-text {
                     const idx = allPlayersList.findIndex(p => p.id === id);
                     if(idx > -1) allPlayersList.splice(idx, 1);
                     rebuildNameToIdMap();
+                    await touchMeta(`player${team}`);
                     alert('삭제 완료'); document.getElementById('p_id').value = ''; document.getElementById('p_name').value = '';
                 } catch(e) { console.error(e); alert('선수 삭제 실패: ' + (e.message || e)); }
             }
@@ -1839,7 +1844,11 @@ span.helper-text {
                 document.getElementById('h_l').value, document.getElementById('h_gf').value,
                 document.getElementById('h_ga').value
             ];
-            try { await set(ref(db, `h2h${team}/${code}`), arr); alert('저장 완료'); } catch(e){ console.error(e); alert('상대전적 저장 실패: ' + (e.message || e)); }
+            try {
+                await set(ref(db, `h2h${team}/${code}`), arr);
+                await touchMeta(`h2h${team}`);
+                alert('저장 완료');
+            } catch(e){ console.error(e); alert('상대전적 저장 실패: ' + (e.message || e)); }
         });
 
         const numContainer = document.getElementById('num-list-container');
@@ -1886,6 +1895,7 @@ span.helper-text {
             try {
                 await set(ref(db, `playerNum/${year}`), data);
                 playerNumCache[year] = data;
+                await touchMeta('playerNum');
                 alert('저장 완료');
             } catch(e){ console.error(e); alert('등번호 저장 실패: ' + (e.message || e)); }
         });
@@ -1931,7 +1941,11 @@ span.helper-text {
                     data.push([rank, cols[0], (w * 3) + d, w, d, loss, gf, ga, gf - ga]);
                 }
             });
-            try { await set(ref(db, `standings/${year}/${league}`), data); alert('저장 완료'); } catch(e){ console.error(e); alert('순위 저장 실패: ' + (e.message || e)); }
+            try {
+                await set(ref(db, `standings/${year}/${league}`), data);
+                await touchMeta('standings');
+                alert('저장 완료');
+            } catch(e){ console.error(e); alert('순위 저장 실패: ' + (e.message || e)); }
         });
 
         function startYearSearch(code, targetImgElement, yearToCheck = new Date().getFullYear(), token = emblemSearchTokens.get(targetImgElement)) {

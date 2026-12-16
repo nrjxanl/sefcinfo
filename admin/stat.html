@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://sefcinfo-default-rtdb.asia-southeast1.firebasedatabase.app" crossorigin>
     <title>SEFCiNFO - 기록 분석 리포트</title>
     <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.4.1/jquery.min.js"></script>
     <link rel="icon" type="image/x-icon" href="../files/favicon.png">
@@ -529,7 +530,8 @@
     </div>
 
 <script type="module">
-    import { auth, loadData } from '../firebase.js';
+    import { auth } from '../firebase-sdk.js';
+    import { loadData } from '../firebase.js';
     import { signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 
     const ADMIN_EMAIL = "gwcom112@gmail.com";
@@ -607,10 +609,10 @@
     async function init() {
         try {
             const [dataA, playerA, playerU18, playerU15] = await Promise.all([
-                loadData('dataA'),
-                loadData('playerA'),
-                loadData('playerU18'),
-                loadData('playerU15')
+                loadData('dataA', { bypassCache: true }),
+                loadData('playerA', { bypassCache: true }),
+                loadData('playerU18', { bypassCache: true }),
+                loadData('playerU15', { bypassCache: true })
             ]);
             const allPlayers = { ...(playerU15 || {}), ...(playerU18 || {}), ...(playerA || {}) };
 

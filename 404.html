@@ -5,6 +5,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://sefcinfo-default-rtdb.asia-southeast1.firebasedatabase.app" crossorigin>
     <meta property="og:url" content="https://sefc.info/404">
     <meta property="og:title" content="SEFCiNFO - 서울 이랜드 FC 팬 페이지">
     <meta property="og:type" content="website">
@@ -65,19 +66,21 @@
                 if (/^\d{9}$/.test(seg)) {
                     const teamPath = seg[8] === '0' ? 'dataA' : (seg[8] === '8' ? 'dataU18' : (seg[8] === '5' ? 'dataU15' : null));
                     if (teamPath) {
-                        const data = await loadData(teamPath);
-                        if (data && data[seg] !== undefined) {
+                        const match = await loadData(`${teamPath}/${seg}`);
+                        if (match && typeof match === 'object' && Object.keys(match).length > 0) {
                             window.location.replace('/match?' + seg);
                             return;
                         }
                     }
                 } else if (/^\d{8}$/.test(seg)) {
-                    for (const playerPath of ['playerA', 'playerU18', 'playerU15']) {
-                        const players = await loadData(playerPath);
-                        if (players && players[seg] !== undefined) {
-                            window.location.replace('/player?' + seg);
-                            return;
-                        }
+                    const results = await Promise.all([
+                        loadData(`playerA/${seg}`),
+                        loadData(`playerU18/${seg}`),
+                        loadData(`playerU15/${seg}`)
+                    ]);
+                    if (results.some((val) => val && typeof val === 'object' && Object.keys(val).length > 0)) {
+                        window.location.replace('/player?' + seg);
+                        return;
                     }
                 }
             } catch (error) {

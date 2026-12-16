@@ -1,4 +1,4 @@
-import { loadData } from './firebase.js';
+import { loadData, prefetchData } from './firebase.js';
 
 beforeLoading();
 
@@ -6,22 +6,28 @@ async function initPage() {
     try {
         /*
             dataA: A팀 전체 데이터
-            
-            standings: 순위
+            standingsA: 당해 연도 A팀 순위 (없으면 전년도 폴백)
         */
+        const currYear = new Date().getFullYear();
 
-        const [dataA, standings] = await Promise.all([
+        let [dataA, standingsA] = await Promise.all([
             loadData('dataA'),
-            loadData('standings'),
+            loadData(`standings/${currYear}/A`),
         ]);
 
-        render(dataA, standings);
+        if (!Array.isArray(standingsA) || standingsA.length === 0) {
+            const prevStandingsA = await loadData(`standings/${currYear - 1}/A`);
+            standingsA = Array.isArray(prevStandingsA) ? prevStandingsA : [];
+        }
+
+        render(dataA, standingsA);
     } catch (error) {
         console.error('데이터 불러오기 실패', error);
         window.showLoadError?.('데이터를 불러오지 못했습니다.');
     }
 
     afterLoading();
+    prefetchData(['standings', 'playerA', 'playerNum']);
 }
 
 initPage();
@@ -30,7 +36,7 @@ function stripPk(score) {
     return String(score ?? '').replace(/<span[^>]*>.*?<\/span>/gi, '').trim();
 }
 
-function render(data, standings) {
+function render(data, standingsA) {
     const dataKeys = Object.keys(data || {});
     const nowInit = new Date();
 
@@ -194,15 +200,9 @@ function render(data, standings) {
     };
 
     const standingsList = {};
-    const currYear = nowInit.getFullYear();
-    const fallbackYear = standings?.[currYear]?.['A']
-        ? currYear
-        : (standings?.[currYear - 1]?.['A']
-            ? currYear - 1
-            : Object.keys(standings || {}).sort().reverse().find(y => standings[y]?.['A']?.length));
-    const yearStandings = fallbackYear ? standings[fallbackYear]['A'] : null;
+    const yearStandings = Array.isArray(standingsA) ? standingsA : [];
 
-    if (yearStandings && yearStandings.length > 0) {
+    if (yearStandings.length > 0) {
         const teamNum = yearStandings.length;
 
         let sefc; // 서울 이랜드 FC 순위
