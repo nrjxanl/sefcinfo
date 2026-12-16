@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+
+<html lang="ko">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://sefcinfo-default-rtdb.asia-southeast1.firebasedatabase.app" crossorigin>
+    <meta property="og:url" content="https://sefc.info/seats/mokdong">
+    <meta property="og:title" content="SEFCiNFO - 서울 이랜드 FC 팬 페이지">
+    <meta property="og:type" content="website">
+    <meta property="og:image" content="https://sefc.info/files/thumbnail.jpg">
+    <meta property="og:description" content="서울 이랜드 FC의 모든 것">
+    <meta name="description" content="서울 이랜드 FC의 모든 정보를 이곳에서 확인하세요!">
+    <meta name="keywords" content="서울, 서울 이랜드, 서울 이랜드 FC, SEFC, SEFCiNFO">
+    <link rel="stylesheet" href="../style1.css" media="screen and (max-width: 767.98px)">
+    <link rel="stylesheet" href="../style2.css" media="screen and (min-width: 768px)">
+    <title>SEFCiNFO - 목동주경기장 관중석 시야</title>
+    <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.4.1/jquery.min.js"></script>
+    <link rel="icon" type="image/x-icon" href="../files/favicon.png">
+    <script id="Cookiebot" src="https://consent.cookiebot.com/uc.js" data-cbid="39318110-e4f0-4fd3-87a9-3f0c2b33fe85" type="text/javascript" async></script>
+    <!-- Google tag (gtag.js) -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-85LBNDC5SG"></script>
+    <script>
+        window.dataLayer = window.dataLayer || [];
+        function gtag() { dataLayer.push(arguments); }
+        gtag('js', new Date());
+        gtag('config', 'G-85LBNDC5SG');
+    </script>
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+            }
+        }
+    </script>
+</head>
+
+<body data-stadium="mokdong" oncontextmenu="return false">
+
+    <header glass="true">
+        <div><img src="../files/menu.svg" onclick="menu()" alt="메뉴"></div>
+        <div><img src="../files/sefcinfo.svg" alt="SEFCiNFO"></div>
+    </header>
+
+    <div id="skeletonMobile"></div>
+    <div id="skeletonPC"></div>
+
+    <div id="actualContents">
+        <div id="stadiumSvg" class="hiddenMarker"></div>
+
+        <div id="stadium3d">
+            <canvas id="stadiumCanvas"></canvas>
+
+            <div id="seatTopBar">
+                <div class="seatTitleWrap">
+                    <span class="stadiumTitle">목동주경기장</span>
+                    <span class="seatNotice">※ 실제 시야와 차이가 있을 수 있습니다.</span>
+                </div>
+                <div class="seatControls">
+                    <select id="standSelect" class="seatSelect seatSelectStand" aria-label="구역">
+                        <option value="">구역</option>
+                    </select>
+                    <select id="zoneSelect" class="seatSelect" aria-label="세부 구역 선택">
+                        <option value="">세부 구역</option>
+                    </select>
+                    <select id="rowSelect" class="seatSelect" aria-label="열 선택">
+                        <option value="">열 선택</option>
+                    </select>
+                    <select id="seatSelect" class="seatSelect" aria-label="좌석 선택">
+                        <option value="">좌석</option>
+                    </select>
+                    <button type="button" id="overviewBtn" class="seatBtn">전체 뷰</button>
+                </div>
+            </div>
+
+            <div id="seatTooltip"></div>
+            <div id="seatBottomLeft">
+                <button type="button" id="zoneBackOverviewBtn" class="seatBtn seatBackOverviewBtn" style="display: none;">← 이전</button>
+                <div id="seatHint">휠로 확대·축소, 구역 클릭하여 세부 정보 확인</div>
+            </div>
+
+            <!-- 구역/좌석 뷰 우측 하단 구역 정보 & 티켓 가격 패널 -->
+            <div id="seatZoneInfoPanel" aria-live="polite">
+                <div class="zoneInfoHead">
+                    <span id="zoneInfoTitle" class="zoneInfoTitle">-</span>
+                    <span id="zoneInfoTag" class="zoneInfoTag">-</span>
+                </div>
+                <div id="zoneInfoMeta" class="zoneInfoMeta"></div>
+                <table id="zoneInfoPriceTable" class="zoneInfoPriceTable">
+                    <thead>
+                        <tr><th>권종</th><th>예매</th><th>현장</th></tr>
+                    </thead>
+                    <tbody id="zoneInfoPriceBody"></tbody>
+                </table>
+            </div>
+
+            <!-- 모바일 탭 / 선택 좌석 요약 카드 -->
+            <div id="seatCard">
+                <div class="seatCardHead">
+                    <div>
+                        <div id="seatCardTitle" class="seatCardTitle">-</div>
+                        <div id="seatCardMeta" class="seatCardMeta">-</div>
+                    </div>
+                    <button type="button" id="seatCardClose" class="seatCloseBtn" aria-label="닫기">✕</button>
+                </div>
+                <div class="seatCardActions">
+                    <button type="button" id="enterPovBtn" class="seatBtn seatBtnPrimary">3D 시야 보기</button>
+                    <button type="button" id="viewPhotoBtn" class="seatBtn seatBtnGold">실제 사진 보기</button>
+                    <a href="https://naver.me/FutjIQDR" target="_blank" rel="noopener noreferrer" class="seatBtn">사진 제보</a>
+                </div>
+            </div>
+
+            <!-- 1인칭 시야 (POV) 컨트롤 HUD -->
+            <div id="seatPovHud">
+                <div class="seatPovTop">
+                    <div>
+                        <div id="povSeatTitle" class="seatPovSeat">-</div>
+                        <div id="povSeatSub" class="seatPovSub">드래그하여 회전, 휠로 확대·축소</div>
+                    </div>
+                    <div class="seatNavGroup">
+                        <button type="button" id="povPhotoBtn" class="seatBtn seatBtnGold" style="display:none;">사진 보기</button>
+                        <button type="button" id="povZoneBtn" class="seatBtn">구역 뷰</button>
+                        <button type="button" id="povOverviewBtn" class="seatBtn seatBtnPrimary">전체 뷰</button>
+                    </div>
+                </div>
+                <div class="seatPovRow">
+                    <div class="seatFovGroup">
+                        <span class="seatFovLabel">화각</span>
+                        <button type="button" class="seatBtn fovPreset" data-fov="75">광각</button>
+                        <button type="button" class="seatBtn fovPreset active" data-fov="55">표준</button>
+                        <button type="button" class="seatBtn fovPreset" data-fov="35">망원</button>
+                    </div>
+                    <div class="seatNavGroup">
+                        <button type="button" id="navLeftBtn" class="seatBtn" title="왼쪽 좌석">◀</button>
+                        <button type="button" id="navDownBtn" class="seatBtn" title="앞열">▼ 앞열</button>
+                        <button type="button" id="navUpBtn" class="seatBtn" title="뒷열">▲ 뒷열</button>
+                        <button type="button" id="navRightBtn" class="seatBtn" title="오른쪽 좌석">▶</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 실사 사진 비교 모달 -->
+            <div id="seatPhotoPopUpBG">
+                <div id="seatPhotoPopUp">
+                    <div class="seatPhotoHead">
+                        <div id="seatPhotoTitle" class="seatPhotoTitle">실제 시야 사진</div>
+                        <button type="button" id="seatPhotoClose" class="seatCloseBtn" aria-label="닫기">✕</button>
+                    </div>
+                    <img id="seatPhotoImg" class="seatPhotoImg" alt="좌석 실제 시야 사진">
+                    <div class="seatPhotoFoot">
+                        <span class="seatPovSub">팬들이 제보한 실제 좌석 시야입니다.</span>
+                        <a href="https://naver.me/FutjIQDR" target="_blank" rel="noopener noreferrer" class="seatBtn">사진 제보하기</a>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 로딩 오버레이 -->
+            <div id="seat3dLoading">
+                <div class="seatLoadingSpinner"></div>
+                <p class="seatLoadingText">3D 경기장을 불러오는 중입니다.</p>
+            </div>
+        </div>
+    </div>
+
+    <script src="../script.js"></script>
+    <script type="module" src="../seats3d.js"></script>
+
+</body>
+
+</html>
