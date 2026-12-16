@@ -784,12 +784,12 @@ function createMokdongRoof(roof) {
         new THREE.BoxGeometry(13.5, 3.2, 3.8),
         new THREE.MeshStandardMaterial({ color: 0xd9dee5, roughness: 0.65 })
     );
-    pressWall.position.set(0, 11.4, 75.6);
+    pressWall.position.set(0, roof.yOuter - 2.4, 75.6);
     const pressGlass = new THREE.Mesh(
         new THREE.BoxGeometry(11.4, 1.8, 0.32),
         new THREE.MeshStandardMaterial({ color: 0x1d2d44, roughness: 0.18, metalness: 0.6 })
     );
-    pressGlass.position.set(0, 11.6, 73.6);
+    pressGlass.position.set(0, roof.yOuter - 2.2, 73.6);
     group.add(pressWall, pressGlass);
 
     return {
@@ -1003,18 +1003,64 @@ function createStandRailingsAndDetails(zones) {
         new THREE.MeshStandardMaterial({ color: 0xadb6c2, roughness: 0.35, metalness: 0.5 })
     ));
 
-    // E-stand arched turquoise vomitory entrance canopies at concourse height (matching mokdong_W6_3_1.jpg)
-    const canopyMat = new THREE.MeshStandardMaterial({ color: 0x265b4c, roughness: 0.55 });
-    const portalMat = new THREE.MeshStandardMaterial({ color: 0x161c24, roughness: 0.9 });
-    for (const vx of [-30, -10, 10, 30]) {
-        const capGeo = new THREE.CylinderGeometry(1.5, 1.5, 2.0, 10, 1, false, 0, Math.PI);
-        capGeo.rotateZ(Math.PI / 2);
-        capGeo.rotateY(Math.PI / 2);
-        const cap = new THREE.Mesh(capGeo, canopyMat);
-        cap.position.set(vx, 6.2, -63.0);
-        const portal = new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.8, 1.4), portalMat);
-        portal.position.set(vx, 5.3, -63.0);
-        group.add(cap, portal);
+    const s7 = zones.find(z => z.id === 'S7');
+    if (s7 && s7.frontEdge && s7.frontEdge.length >= 2) {
+        const segCount = 24;
+        const pts = [];
+        for (let i = 0; i <= segCount; i++) {
+            const t = 0.94 - (0.88 * i) / segCount;
+            const [px, pz] = samplePolyline(s7.frontEdge, t);
+            const r = Math.hypot(px, pz) || 1;
+            pts.push([px - (px / r) * 0.18, pz - (pz / r) * 0.18]);
+        }
+        const cumLen = [0];
+        for (let i = 1; i < pts.length; i++) {
+            cumLen.push(cumLen[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+        }
+        const arcLen = cumLen[cumLen.length - 1] || 14;
+        const bannerH = arcLen / (1024 / 138);
+        const yTop = (Number(s7.elevation) || 2.0) + 0.96;
+        const yBot = yTop - bannerH;
+
+        const posArr = [];
+        const uvArr = [];
+        const uMin = 0.012;
+        const uMax = 0.988;
+        const vMin = 0.06;
+        const vMax = 0.94;
+        for (let i = 0; i < segCount; i++) {
+            const [x0, z0] = pts[i];
+            const [x1, z1] = pts[i + 1];
+            const u0 = uMin + (uMax - uMin) * (cumLen[i] / arcLen);
+            const u1 = uMin + (uMax - uMin) * (cumLen[i + 1] / arcLen);
+            posArr.push(
+                x0, yBot, z0, x1, yBot, z1, x1, yTop, z1,
+                x0, yBot, z0, x1, yTop, z1, x0, yTop, z0
+            );
+            uvArr.push(
+                u0, vMin, u1, vMin, u1, vMax,
+                u0, vMin, u1, vMax, u0, vMax
+            );
+        }
+
+        const bannerGeo = new THREE.BufferGeometry();
+        bannerGeo.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3));
+        bannerGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvArr, 2));
+        bannerGeo.computeVertexNormals();
+
+        const bannerTex = new THREE.TextureLoader().load(new URL('./files/seats3d/s7_banner.jpg', import.meta.url).href);
+        bannerTex.colorSpace = THREE.SRGBColorSpace;
+        bannerTex.anisotropy = 8;
+
+        const bannerFront = new THREE.Mesh(
+            bannerGeo,
+            new THREE.MeshStandardMaterial({ map: bannerTex, roughness: 0.72, metalness: 0.02, side: THREE.FrontSide })
+        );
+        const bannerBack = new THREE.Mesh(
+            bannerGeo,
+            new THREE.MeshStandardMaterial({ color: 0x0b1d54, roughness: 0.85, side: THREE.BackSide })
+        );
+        group.add(bannerFront, bannerBack);
     }
 
     const wTunnel = new THREE.Mesh(
@@ -1072,10 +1118,12 @@ function createExteriorAndSkyline() {
         const ang = Math.atan2(x1 - x0, z1 - z0);
 
         const wallH = (mz > 42 && Math.abs(mx) < 56)
-            ? 13.8
+            ? 15.3
             : (mz < -38 && Math.abs(mx) < 68)
-                ? 11.4
-                : 7.4;
+                ? 14.9
+                : (Math.abs(mz) > 33)
+                    ? 8.9
+                    : 7.4;
         const segMesh = new THREE.Mesh(
             new THREE.BoxGeometry(1.4, wallH, segL + 0.15),
             new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.85 })
@@ -1374,7 +1422,7 @@ function createConcourseWalkways(zones) {
         const n = Math.min(f.length, b.length);
         if (n < 2) continue;
 
-        const elev = Number(z.elevation) || 6.2;
+        const elev = Number(z.elevation) || 7.7;
         const walkY = elev - 0.35;
         const extF = f.map(pt => [pt[0], pt[1]]);
         const t0x = extF[1][0] - extF[0][0];
@@ -1460,7 +1508,7 @@ function createZoneAisleBridges(zones) {
         const edges = [];
         for (const z of zones) {
             if (z.tier !== tier || !z.frontEdge?.length || !z.backEdge?.length) continue;
-            const elev = Number(z.elevation) || (tier === 2 ? 6.2 : 2.0);
+            const elev = Number(z.elevation) || (tier === 2 ? 7.7 : 2.0);
             const rowCount = Math.max(1, (z.rows || []).length);
             const rowRise = Number(z.rowRise) || 0.30;
             const topY = elev + Math.max(0, rowCount - 1) * rowRise;
@@ -2081,6 +2129,11 @@ async function initViewer() {
         setZoneSelectLabels(false);
     }
 
+    function resetSelectionDropdowns() {
+        if (standSelect) standSelect.value = '';
+        populateZoneDropdown('');
+    }
+
     function populateRowDropdown(zoneId) {
         rowSelect.innerHTML = '<option value="">열 선택</option>';
         seatSelect.innerHTML = '<option value="">좌석</option>';
@@ -2192,21 +2245,6 @@ async function initViewer() {
             controls.maxDistance = topDist + 20;
         }
         startCameraTween(topPos, topTarget, 650);
-    }
-
-    function findNearestZoneId(pos) {
-        let bestId = null;
-        let bestD2 = Infinity;
-        for (const [id, info] of world.zoneMap.entries()) {
-            const dx = info.centerPos.x - pos.x;
-            const dz = info.centerPos.z - pos.z;
-            const d2 = dx * dx + dz * dz;
-            if (d2 < bestD2) {
-                bestD2 = d2;
-                bestId = id;
-            }
-        }
-        return bestId;
     }
 
     function syncFloatingLayout() {
@@ -2424,9 +2462,9 @@ async function initViewer() {
             hintPill.textContent = '휠로 확대·축소, 구역 클릭하여 세부 정보 확인';
             povHud.style.display = 'none';
         } else if (viewMode === 'seat') {
-            const showBottomLeft = card.style.display !== 'flex';
+            const showBottomLeft = orbitMode === 'zoneFocus' && card.style.display !== 'flex';
             if (zoneBackOverviewBtn) zoneBackOverviewBtn.style.display = showBottomLeft ? 'inline-flex' : 'none';
-            hintPill.style.display = showBottomLeft ? '' : 'none';
+            hintPill.style.display = card.style.display === 'flex' ? 'none' : '';
             hintPill.textContent = '좌석 클릭하여 시야 확인';
             povHud.style.display = 'none';
         } else {
@@ -2464,6 +2502,9 @@ async function initViewer() {
 
         orbitMode = 'zoneFocus';
         viewMode = 'seat';
+        selectedSeat = null;
+        setSeatHighlight(null);
+        card.style.display = 'none';
         controls.enabled = true;
         camera.fov = 50;
         camera.updateProjectionMatrix();
@@ -2558,6 +2599,7 @@ async function initViewer() {
         selectedSeat = null;
         setSeatHighlight(null);
         card.style.display = 'none';
+        resetSelectionDropdowns();
         controls.enabled = true;
         camera.fov = 50;
         camera.updateProjectionMatrix();
@@ -2804,15 +2846,16 @@ async function initViewer() {
         if (nextMode !== viewMode) {
             viewMode = nextMode;
             if (viewMode === 'zone') {
+                if (orbitMode === 'zoneFocus') {
+                    resetSelectionDropdowns();
+                }
                 orbitMode = 'origin';
                 setSeatHighlight(null);
                 card.style.display = 'none';
                 updateZoneInfoPanel(null);
             } else if (viewMode === 'seat') {
-                const activeZoneId =
-                    (orbitMode === 'zoneFocus' && zoneSelect.value) ||
-                    findNearestZoneId(controls.target);
-                if (activeZoneId) updateZoneInfoPanel(activeZoneId);
+                const activeZoneId = (orbitMode === 'zoneFocus' && zoneSelect.value) ? zoneSelect.value : null;
+                updateZoneInfoPanel(activeZoneId);
             }
             updateModeUI();
         }
@@ -2936,9 +2979,13 @@ async function initViewer() {
 
     document.getElementById('seatCardClose')?.addEventListener('click', () => {
         card.style.display = 'none';
+        selectedSeat = null;
         setSeatHighlight(null);
+        if (orbitMode !== 'zoneFocus') {
+            resetSelectionDropdowns();
+        }
         updateModeUI();
-        updateZoneInfoPanel(selectedSeat?.zoneId || zoneSelect.value || null);
+        updateZoneInfoPanel(orbitMode === 'zoneFocus' ? (zoneSelect.value || null) : null);
     });
 
     cardEnterPov?.addEventListener('click', () => enterPov(selectedSeat));
